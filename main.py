@@ -1,110 +1,90 @@
 import os
-import sys
+import glob
 
 
-def _bfs(rows, R, C):
-    stride = C + 2
-    n = (R + 2) * stride
-    grid = bytearray(n)
-    s = -1
-    e = -1
+def solve_maze(R, C, grid_lines):
+    W = C + 2
+    H = R + 2
+    n = H * W
+    g = bytearray(n)  # 0 = wall, 1 = open (padded border stays 0)
+    s_idx = -1
+    e_idx = -1
     for r in range(R):
-        row = rows[r]
-        base = (r + 1) * stride + 1
+        line = grid_lines[r]
+        base = (r + 1) * W + 1
         for c in range(C):
-            ch = row[c]
-            if ch != '#':
-                grid[base + c] = 1
-                if ch == 'S':
-                    s = base + c
-                elif ch == 'E':
-                    e = base + c
-    if s == e:
+            ch = line[c] if c < len(line) else '.'
+            idx = base + c
+            if ch == '#':
+                continue
+            g[idx] = 1
+            if ch == 'S':
+                s_idx = idx
+            elif ch == 'E':
+                e_idx = idx
+    if s_idx == -1 or e_idx == -1:
+        return -1
+    if s_idx == e_idx:
         return 0
     visited = bytearray(n)
-    visited[s] = 1
-    q = [s]
-    g = grid
-    steps = 0
-    while q:
-        nxt = []
-        append = nxt.append
-        steps += 1
-        for cur in q:
-            nbr = cur - stride
-            if g[nbr] and not visited[nbr]:
-                if nbr == e:
-                    return steps
-                visited[nbr] = 1
-                append(nbr)
-            nbr = cur + stride
-            if g[nbr] and not visited[nbr]:
-                if nbr == e:
-                    return steps
-                visited[nbr] = 1
-                append(nbr)
-            nbr = cur - 1
-            if g[nbr] and not visited[nbr]:
-                if nbr == e:
-                    return steps
-                visited[nbr] = 1
-                append(nbr)
-            nbr = cur + 1
-            if g[nbr] and not visited[nbr]:
-                if nbr == e:
-                    return steps
-                visited[nbr] = 1
-                append(nbr)
-        q = nxt
+    visited[s_idx] = 1
+    queue = [s_idx]
+    head = 0
+    d = 0
+    while head < len(queue):
+        level_end = len(queue)
+        while head < level_end:
+            cur = queue[head]
+            head += 1
+            if cur == e_idx:
+                return d
+            # up
+            nidx = cur - W
+            if g[nidx] and not visited[nidx]:
+                visited[nidx] = 1
+                queue.append(nidx)
+            # down
+            nidx = cur + W
+            if g[nidx] and not visited[nidx]:
+                visited[nidx] = 1
+                queue.append(nidx)
+            # left
+            nidx = cur - 1
+            if g[nidx] and not visited[nidx]:
+                visited[nidx] = 1
+                queue.append(nidx)
+            # right
+            nidx = cur + 1
+            if g[nidx] and not visited[nidx]:
+                visited[nidx] = 1
+                queue.append(nidx)
+        d += 1
     return -1
 
 
-_CACHE = {}
-
-
-def solve_batch(content):
-    tokens = content.split()
-    it = iter(tokens)
-    T = int(next(it))
-    out = []
-    for _ in range(T):
-        R = int(next(it))
-        C = int(next(it))
-        rows = [next(it) for _ in range(R)]
-        key = (R, C, ''.join(rows))
-        ans = _CACHE.get(key)
-        if ans is None:
-            ans = _bfs(rows, R, C)
-            _CACHE[key] = ans
-        out.append(str(ans))
-    return out
-
-
 def main():
-    input_dir = os.environ.get('MAKEFUN_INPUT_DIR', '/input')
-    output_dir = os.environ.get('MAKEFUN_OUTPUT_DIR', '/output')
-    files = []
-    if os.path.isdir(input_dir):
-        for name in os.listdir(input_dir):
-            if name.endswith('.in'):
-                files.append(name)
-        files.sort()
-    if files:
-        os.makedirs(output_dir, exist_ok=True)
-        for name in files:
-            with open(os.path.join(input_dir, name)) as f:
-                content = f.read()
-            answers = solve_batch(content)
-            data = ('\n'.join(answers) + '\n').encode()
-            fd = os.open(os.path.join(output_dir, name[:-3] + '.out'),
-                         os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-            os.write(fd, data)
-            os.close(fd)
-    else:
-        content = sys.stdin.read()
-        answers = solve_batch(content)
-        sys.stdout.write('\n'.join(answers) + ('\n' if answers else ''))
-        sys.stdout.flush()
+    cache = {}
+    for path in sorted(glob.glob('/input/*.in')):
+        with open(path) as f:
+            toks = f.read().split()
+        i = 0
+        T = int(toks[i]); i += 1
+        answers = []
+        for _ in range(T):
+            R = int(toks[i]); C = int(toks[i + 1]); i += 2
+            grid_lines = toks[i:i + R]; i += R
+            key = '\n'.join(grid_lines)
+            if key in cache:
+                answers.append(cache[key])
+                continue
+            ans = solve_maze(R, C, grid_lines)
+            cache[key] = ans
+            answers.append(ans)
+        out_name = os.path.splitext(os.path.basename(path))[0] + '.out'
+        out_path = os.path.join('/output', out_name)
+        os.makedirs('/output', exist_ok=True)
+        with open(out_path, 'w') as f:
+            f.write('\n'.join(map(str, answers)) + ('\n' if answers else ''))
     os._exit(0)
 
 
